@@ -18,6 +18,7 @@ _auctor() {
 		'(-t --title)'{-t,--title}'[Modify the prompt title]:title:' \
 		'(-d --description)'{-d,--description}'[Set the prompt description]:description:' \
 		'(-r --retries)'{-r,--retries}'[Set the number of authentication attempts]:count:' \
+		'--preserve-env=[Preserve a caller environment variable through sudo]:environment variable:' \
 		'(--gui --tui)--gui[Use the graphical prompt]' \
 		'(--gui --tui)--tui[Use the terminal prompt]' \
 		'*:command:_command_names -e'

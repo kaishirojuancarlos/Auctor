@@ -7,8 +7,10 @@ import com.github.ajalt.clikt.core.UsageError
 import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.arguments.multiple
 import com.github.ajalt.clikt.parameters.options.flag
+import com.github.ajalt.clikt.parameters.options.multiple
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.types.int
+import org.kaishiro.auctor.auth.isValidEnvironmentVariableName
 import org.kaishiro.auctor.backend.Default
 import org.kaishiro.auctor.backend.displayGuiPrompt
 import org.kaishiro.auctor.backend.displayTuiPrompt
@@ -17,11 +19,14 @@ internal fun validateCommandInputs(
 	gui: Boolean,
 	tui: Boolean,
 	command: List<String>,
-	retries: Int?
+	retries: Int?,
+	preservedEnvironmentVariables: List<String> = emptyList()
 ): String? = when {
 	gui && tui -> "--gui and --tui cannot be used together."
 	command.isEmpty() -> "A command is required."
 	retries != null && retries <= 0 -> "--retries must be a positive integer."
+	preservedEnvironmentVariables.any { !isValidEnvironmentVariableName(it) } ->
+		"--preserve-env requires valid environment variable names."
 	else -> null
 }
 
@@ -74,7 +79,12 @@ class CommandEngine: CliktCommand(
 		help = "Modifies the number of retries allowed before the prompt is closed."
 	)
 		.int()
-	
+	val preservedEnvironmentVariables by option(
+		"--preserve-env",
+		help = "Preserves a named environment variable through sudo (repeatable)."
+	)
+		.multiple()
+
 	val command by argument(
 		help = "The command to authenticate, with its arguments."
 	)
@@ -82,7 +92,7 @@ class CommandEngine: CliktCommand(
 	
 	override fun run()
 	{
-		validateCommandInputs(gui, tui, command, retries)?.let {
+		validateCommandInputs(gui, tui, command, retries, preservedEnvironmentVariables)?.let {
 			throw UsageError(it)
 		}
 		val result = displayByBackend(
@@ -90,7 +100,8 @@ class CommandEngine: CliktCommand(
 			title = title ?: Default.TITLE,
 			process = command,
 			description = description,
-			retries = retries ?: Default.RETRIES
+			retries = retries ?: Default.RETRIES,
+			preservedEnvironmentVariables = preservedEnvironmentVariables
 		)
 		throw ProgramResult(result)
 	}
@@ -100,7 +111,8 @@ class CommandEngine: CliktCommand(
 		title: String = Default.TITLE,
 		process: List<String>,
 		description: String? = null,
-		retries: Int = Default.RETRIES
+		retries: Int = Default.RETRIES,
+		preservedEnvironmentVariables: List<String> = emptyList()
 	): Int
 	{
 		if(backend == Backend.Gui)
@@ -108,13 +120,15 @@ class CommandEngine: CliktCommand(
 				title = title,
 				process = process,
 				description = description,
-				retries = retries
-		)
+				retries = retries,
+				preservedEnvironmentVariables = preservedEnvironmentVariables
+			)
 		return displayTuiPrompt(
 			title = title,
 			process = process,
 			description = description,
-			retries = retries
+			retries = retries,
+			preservedEnvironmentVariables = preservedEnvironmentVariables
 		)
 	}
 	

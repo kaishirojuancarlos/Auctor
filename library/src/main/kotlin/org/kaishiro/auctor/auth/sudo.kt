@@ -4,6 +4,11 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
 
+private val ENVIRONMENT_VARIABLE_NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
+
+internal fun isValidEnvironmentVariableName(name: String): Boolean =
+	ENVIRONMENT_VARIABLE_NAME.matches(name)
+
 data class CommandResult(
 	val exitCode: Int,
 	val output: String
@@ -69,7 +74,8 @@ class SudoManager(
 
 	fun execute(
 		password: ByteArray,
-		command: List<String>
+		command: List<String>,
+		preservedEnvironmentVariables: List<String> = emptyList()
 	): CommandResult
 	{
 		var process: Process? = null
@@ -78,9 +84,18 @@ class SudoManager(
 			validatePassword(password)
 			require(command.isNotEmpty())
 			require(command.none { '\u0000' in it })
-			process = ProcessBuilder(
-				listOf(sudoExecutable, "-S", "-p", "", "--") + command
-			)
+			require(preservedEnvironmentVariables.all(::isValidEnvironmentVariableName)) {
+				"Environment variable names must contain only letters, digits, or underscores and cannot start with a digit."
+			}
+			val sudoArguments = buildList {
+				add(sudoExecutable)
+				addAll(listOf("-S", "-p", ""))
+				if(preservedEnvironmentVariables.isNotEmpty())
+					add("--preserve-env=${preservedEnvironmentVariables.distinct().joinToString(",")}")
+				add("--")
+				addAll(command)
+			}
+			process = ProcessBuilder(sudoArguments)
 				.redirectErrorStream(true)
 				.start()
 			process.outputStream.use {

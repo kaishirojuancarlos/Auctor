@@ -19,6 +19,29 @@ class CommandEngineTest
 	fun validationAcceptsACommandWithPositiveRetries()
 	{
 		assertNull(validateCommandInputs(gui = false, tui = false, command = listOf("true"), retries = 2))
+		assertNull(
+			validateCommandInputs(
+				gui = false,
+				tui = false,
+				command = listOf("true"),
+				retries = 2,
+				preservedEnvironmentVariables = listOf("HOME", "MY_VALUE2")
+			)
+		)
+	}
+
+	@Test
+	fun validationRejectsInvalidPreservedEnvironmentVariableNames()
+	{
+		assertNotNull(
+			validateCommandInputs(
+				gui = false,
+				tui = false,
+				command = listOf("true"),
+				retries = 1,
+				preservedEnvironmentVariables = listOf("BAD=NAME")
+			)
+		)
 	}
 
 	@Test

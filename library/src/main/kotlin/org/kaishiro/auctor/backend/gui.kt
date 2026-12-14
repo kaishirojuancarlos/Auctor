@@ -66,7 +66,8 @@ internal fun displayGuiPrompt(
 	title: String = Default.TITLE,
 	process: List<String>,
 	description: String? = null,
-	retries: Int = Default.RETRIES
+	retries: Int = Default.RETRIES,
+	preservedEnvironmentVariables: List<String> = emptyList()
 ): Int
 {
 	require(retries > 0)
@@ -102,7 +103,7 @@ internal fun displayGuiPrompt(
 					count++
 					return PassReturn.Invalid
 				}
-				val result = sudoManager.execute(password, process)
+				val result = sudoManager.execute(password, process, preservedEnvironmentVariables)
 				commandResult.value = result
 				exitCode = result.exitCode
 				if(result.exitCode == 0)

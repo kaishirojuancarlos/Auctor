@@ -54,10 +54,9 @@ class SudoManagerTest
 	{
 		val sudo = createSudoScript(
 			"read -r password\n" +
-				"printf 'PASSWORD<%s>\\n' \"\$password\"\n" +
-				"shift 4\n" +
-				"printf 'ARG<%s>\\n' \"\$@\"\n" +
-				"exit 23\n"
+			"printf 'PASSWORD<%s>\\n' \"\$password\"\n" +
+			"printf 'ARG<%s>\\n' \"\$@\"\n" +
+			"exit 23\n"
 		)
 		val marker = Files.createTempDirectory("auctor-argument-test-").resolve("executed")
 		val injectionArgument = "\$(touch ${marker.toAbsolutePath()})"
@@ -67,10 +66,12 @@ class SudoManagerTest
 		{
 			val result = SudoManager(sudo.toString()).execute(
 				password,
-				listOf("/bin/printf", "argument with spaces", "quoted 'value'", injectionArgument)
+				listOf("/bin/printf", "argument with spaces", "quoted 'value'", injectionArgument),
+				listOf("AUCTOR_TEST_VALUE", "OTHER_VALUE")
 			)
 
 			assertEquals(23, result.exitCode)
+			assertContains(result.output, "ARG<--preserve-env=AUCTOR_TEST_VALUE,OTHER_VALUE>")
 			assertContains(result.output, "ARG<argument with spaces>")
 			assertContains(result.output, "ARG<quoted 'value'>")
 			assertContains(result.output, "ARG<$injectionArgument>")
@@ -82,6 +83,24 @@ class SudoManagerTest
 			Files.deleteIfExists(marker)
 			Files.deleteIfExists(marker.parent)
 			Files.deleteIfExists(sudo)
+		}
+	}
+
+	@Test
+	fun executeRejectsInvalidEnvironmentVariableNames()
+	{
+		val password = "secret".toByteArray()
+
+		try
+		{
+			kotlin.test.assertFailsWith<IllegalArgumentException> {
+				SudoManager().execute(password, listOf("/bin/true"), listOf("INVALID=NAME"))
+			}
+			assertContentEquals(ByteArray(password.size), password)
+		}
+		finally
+		{
+			password.fill(0)
 		}
 	}
 

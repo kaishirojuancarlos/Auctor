@@ -36,3 +36,30 @@
 - Relevant areas: `PKGBUILD`, `scripts/executor`, `application/src/test/kotlin/org/kaishiro/auctor/test.kt`, and `README.md`.
 - Completion evidence: Launcher regression test passed using a fake `java` from `PATH`; an isolated `makepkg` build produced a readable 1.1.0-2 package whose metadata requires generic `java-runtime>=25` and whose payload has no bundled runtime. The packaged JAR ran with the installed GraalVM, and `pacman -T` confirmed that provider satisfies both `java-runtime>=25` and Gradle's `java-environment>=21`; generated package artifacts were removed from the repository root.
 - Follow-up: The package uses Java 25+ bytecode, so compatible Java versions must be 25 or later; any vendor providing the generic Arch runtime capability is accepted.
+
+### AUCTOR-2026-12-14-ENVIRONMENT-PASSTHROUGH
+- Goal: Allow users to selectively preserve chosen caller environment variables through `sudo`, while keeping command execution shell-free and documenting that aliases are shell-local.
+- Status: `completed`
+- Owner/session: Current Junie session.
+- Last updated: 2026-12-14
+- Relevant areas: `library/src/main/kotlin/org/kaishiro/auctor/cmdline/CommandEngine.kt`, `library/src/main/kotlin/org/kaishiro/auctor/auth/sudo.kt`, GUI/TUI backends, tests, Zsh completion, and `README.md`.
+- Completion evidence: `gradle :library:test :application:test --console=plain` passed; `gradle :application:shadowJar --console=plain` built the runnable JAR and its `--help` showed `--preserve-env`. `git diff --check` and `zsh -n completions/_auctor` passed.
+- Notes: Environment forwarding is opt-in by variable name and remains subject to `sudoers`; exported shell variables can be preserved, but shell aliases cannot be inherited by a child process.
+
+### AUCTOR-2026-12-14-TUI-PASSWORD-MASKING
+- Goal: Default TUI password entry to `*` masking and allow toggling visibility with Tab while showing the current state.
+- Status: `completed`
+- Owner/session: Current Junie session.
+- Last updated: 2026-12-14
+- Relevant areas: `library/src/main/kotlin/org/kaishiro/auctor/backend/tui.kt`, `library/src/test/kotlin/org/kaishiro/auctor/backend/PasswordMaskingStateTest.kt`, and `README.md`.
+- Completion evidence: JLine uses a default-on masking callback, Tab toggles visibility and prints the current state, and password history is suppressed. `gradle :library:test --console=plain` passed, including a DumbTerminal test for the actual Tab widget; `git diff --check` passed.
+- Related clarification: `README.md` documents that a child process cannot execute inside its parent shell process; shell functions can provide convenience but cannot change that process relationship.
+
+### AUCTOR-2026-12-14-PACKAGE-LOCAL-CHECKOUT
+- Goal: Ensure `makepkg` invoked from the project checkout includes the current TUI Tab-masking implementation instead of packaging only the older pinned upstream snapshot.
+- Status: `completed`
+- Owner/session: Current Junie session.
+- Last updated: 2026-12-14
+- Relevant areas: `PKGBUILD`, `README.md`, and the current application source tree.
+- Completion evidence: Local-checkout mode now builds the working tree and the package release is 1.1.0-3; standalone PKGBUILD copies retain the pinned-archive fallback. An isolated `makepkg --noconfirm --nodeps --cleanbuild` build produced a readable package whose JAR contained the TUI Tab prompt string and successfully ran `--help`; shell syntax, generated source metadata, and `git diff --check` passed.
+- Follow-up: Rebuild/install with `makepkg -si` from this project checkout to replace any previously installed 1.1.0-2 package.

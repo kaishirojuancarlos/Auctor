@@ -13,9 +13,6 @@ plugins {
 	alias(libs.plugins.kotlinx.serialisation)
 }
 
-group = "org.kaishiro"
-version = "1.0.0"
-
 val kotlinVersion= project.properties["kotlinVersion"]
 
 kotlin {
@@ -58,7 +55,7 @@ compose.desktop {
 		nativeDistributions {
 			targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
 			packageName = "Auctor"
-			packageVersion = "1.0.0"
+			packageVersion = project.version.toString()
 			
 			linux {
 				iconFile.set(project.file("appIcons/LinuxIcon.png"))
@@ -92,9 +89,9 @@ dependencies {
 	implementation(compose.desktop.currentOs)
 	implementation(libs.kotlinx.coroutines.swing)
 	// Test dependencies
-	implementation(kotlin("test"))
-	implementation(libs.compose.ui.test)
-	implementation(libs.kotlinx.coroutines.test)
+	testImplementation(kotlin("test"))
+	testImplementation(libs.compose.ui.test)
+	testImplementation(libs.kotlinx.coroutines.test)
 	// ###
 	ksp("io.micronaut:micronaut-http-validation")
 	ksp("io.micronaut.serde:micronaut-serde-processor")
@@ -170,7 +167,7 @@ micronaut {
 
 // https://docs.gradle.org/current/userguide/upgrading_major_version_9.html#test_task_fails_when_no_tests_are_discovered
 tasks.withType<AbstractTestTask>().configureEach {
-	failOnNoDiscoveredTests = false
+	failOnNoDiscoveredTests = true
 }
 
 // ###

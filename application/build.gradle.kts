@@ -11,9 +11,6 @@ plugins {
 
 }
 
-group = "org.kaishiro"
-version = "1.0.0"
-
 kotlin {
     jvmToolchain {
         jvmToolchain(25)
@@ -57,6 +54,7 @@ dependencies {
     testImplementation(project(":library"))
     implementation("io.micronaut:micronaut-context")
     
+    testImplementation(kotlin("test"))
     testImplementation("org.junit.jupiter:junit-jupiter-api")
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine")
 }
@@ -103,7 +101,7 @@ tasks.named<io.micronaut.gradle.docker.MicronautDockerfile>("dockerfile") {
 
 // https://docs.gradle.org/current/userguide/upgrading_major_version_9.html#test_task_fails_when_no_tests_are_discovered
 tasks.withType<AbstractTestTask>().configureEach {
-    failOnNoDiscoveredTests = false
+    failOnNoDiscoveredTests = true
 }
 
 // ###

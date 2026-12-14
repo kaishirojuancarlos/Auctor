@@ -13,3 +13,8 @@ plugins {
     // alias(libs.plugins.kotlin.jvm).apply(false)
     alias(libs.plugins.kotlinx.serialisation).apply(false)
 }
+
+allprojects {
+    group = "org.kaishiro"
+    version = providers.gradleProperty("projectVersion").get()
+}

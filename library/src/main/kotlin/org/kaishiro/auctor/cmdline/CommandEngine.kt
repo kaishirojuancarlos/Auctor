@@ -2,6 +2,8 @@ package org.kaishiro.auctor.cmdline
 
 import com.github.ajalt.clikt.completion.completionOption
 import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.core.ProgramResult
+import com.github.ajalt.clikt.core.UsageError
 import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.arguments.multiple
 import com.github.ajalt.clikt.parameters.options.flag
@@ -10,6 +12,35 @@ import com.github.ajalt.clikt.parameters.types.int
 import org.kaishiro.auctor.backend.Default
 import org.kaishiro.auctor.backend.displayGuiPrompt
 import org.kaishiro.auctor.backend.displayTuiPrompt
+
+internal fun validateCommandInputs(
+	gui: Boolean,
+	tui: Boolean,
+	command: List<String>,
+	retries: Int?
+): String? = when {
+	gui && tui -> "--gui and --tui cannot be used together."
+	command.isEmpty() -> "A command is required."
+	retries != null && retries <= 0 -> "--retries must be a positive integer."
+	else -> null
+}
+
+internal fun selectBackend(
+	gui: Boolean,
+	tui: Boolean,
+	sessionType: String?
+): CommandEngine.Backend
+{
+	if(gui)
+		return CommandEngine.Backend.Gui
+	if(tui)
+		return CommandEngine.Backend.Tui
+	return when(sessionType?.trim()?.lowercase())
+	{
+		"wayland", "x11" -> CommandEngine.Backend.Gui
+		else -> CommandEngine.Backend.Tui
+	}
+}
 
 class CommandEngine: CliktCommand(
 	name = "auctor"
@@ -51,83 +82,40 @@ class CommandEngine: CliktCommand(
 	
 	override fun run()
 	{
-		var backend = Backend.Auto
-		if(tui)
-			backend = Backend.Tui
-		if(gui)
-			backend = Backend.Gui
-		
-		val title = title
-			?: Default.TITLE
-		val retries = retries
-			?: Default.retires
-		
-		val command = command.joinToString(" ")
-		when(backend)
-		{
-			Backend.Gui ->
-			displayByBackend(
-				Backend.Gui,
-				title = title,
-				process = command,
-				description = description,
-				retries = retries
-			)
-			Backend.Tui ->
-			displayByBackend(
-				Backend.Tui,
-				title = title,
-				process = command,
-				description = description,
-				retries = retries
-			)
-			Backend.Auto ->
-			{
-				val bc: String = System.getenv("XDG_SESSION_TYPE")
-				bc.lowercase().trim().let {
-					if(it == "wayland" || it == "x11")
-						displayByBackend(
-							Backend.Gui,
-							title = title,
-							process = command,
-							description = description,
-							retries = retries
-						)
-					else
-						displayByBackend(
-							Backend.Tui,
-							title = title,
-							process = command,
-							description = description,
-							retries = retries
-						)
-				}
-			}
+		validateCommandInputs(gui, tui, command, retries)?.let {
+			throw UsageError(it)
 		}
+		val result = displayByBackend(
+			backend = selectBackend(gui, tui, System.getenv("XDG_SESSION_TYPE")),
+			title = title ?: Default.TITLE,
+			process = command,
+			description = description,
+			retries = retries ?: Default.RETRIES
+		)
+		throw ProgramResult(result)
 	}
 	
 	fun displayByBackend(
 		backend: Backend,
 		title: String = Default.TITLE,
-		process: String,
+		process: List<String>,
 		description: String? = null,
-		retries: Int = Default.retires
-	)
+		retries: Int = Default.RETRIES
+	): Int
 	{
 		if(backend == Backend.Gui)
-			displayGuiPrompt(
+			return displayGuiPrompt(
 				title = title,
 				process = process,
 				description = description,
 				retries = retries
-			)
-		else
-			displayTuiPrompt(
-				title = title,
-				process = process,
-				description = description,
-				retries = retries
-			)
+		)
+		return displayTuiPrompt(
+			title = title,
+			process = process,
+			description = description,
+			retries = retries
+		)
 	}
 	
 	enum class Backend

@@ -1,3 +1,5 @@
 #!/usr/bin/env bash
-exec java -jar /usr/share/auctor/auctor.jar "$@"
+exec java \
+	--enable-native-access=ALL-UNNAMED \
+	-jar /usr/share/auctor/auctor.jar "$@"
 

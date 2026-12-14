@@ -1,0 +1,26 @@
+#compdef auctor
+
+_auctor() {
+	local separator_index=${words[(I)--]}
+	if (( separator_index > 0 && CURRENT > separator_index )); then
+		if (( CURRENT == separator_index + 1 )); then
+			_command_names -e
+		else
+			_files
+		fi
+		return
+	fi
+
+	typeset -A opt_args
+	_arguments -s \
+		'(-h --help)'{-h,--help}'[Show help]' \
+		'--generate-completion[Generate shell completion]:shell:(bash fish zsh)' \
+		'(-t --title)'{-t,--title}'[Modify the prompt title]:title:' \
+		'(-d --description)'{-d,--description}'[Set the prompt description]:description:' \
+		'(-r --retries)'{-r,--retries}'[Set the number of authentication attempts]:count:' \
+		'(--gui --tui)--gui[Use the graphical prompt]' \
+		'(--gui --tui)--tui[Use the terminal prompt]' \
+		'*:command:_command_names -e'
+}
+
+_auctor "$@"

@@ -1,30 +1,44 @@
 # Auctor
 
-Auctor is an advanced authentication wrapper for Linux systems, designed to simplify privilege elevation through automatic environment detection. It intelligently determines whether to use a graphical or terminal-based authentication backend, providing a unified authentication interface across different desktop environments and system configurations.
+Auctor is a Linux authentication wrapper that asks the current user to authenticate through PAM, then runs a command through `sudo`. It selects a graphical prompt for X11 or Wayland sessions and uses a terminal prompt otherwise.
 
-The project is developed entirely in **Kotlin/JVM**, using **Gradle** as its build system. It leverages the **Micronaut framework** to facilitate native compilation, although native-image support is still under development and has not yet been configured for production stability. Contributions towards improving and stabilising this functionality are welcome.
+## Requirements
 
-Auctor is built using **GraalVM JDK 25**. It is recommended that contributors use the same JDK version when cloning, building, or developing forks of the project to ensure consistency across development environments.
+- Linux with PAM configured for the current user and `sudo` installed.
+- Java runtime 25 or later to run the JAR directly or use the Arch package. Any compatible Java vendor is supported.
+- JDK 25 and Gradle 9.9 to build it. The project currently uses the system Gradle installation; it does not include a Gradle wrapper.
+- A working X11 or Wayland desktop session for the graphical prompt. Use `--tui` for a terminal-only prompt.
 
-## Architectural Dependencies
+## Build from source
 
-The following table highlights some of the project's primary dependencies and their respective roles. It is not intended to be an exhaustive inventory of all dependencies.
+From the project root, run:
 
-| Dependency | Purpose |
-| --- | --- |
-| Clikt | Provides command-line argument parsing and command-line interface functionality. |
-| Compose Desktop | Provides the graphical backend. |
+```shell
+gradle :application:shadowJar
+```
 
-## Usage and Contributions
+The runnable JAR is `application/build/libs/auctor.jar`. For example:
 
-Auctor is open-source software distributed under the terms of the **Mozilla Public License 2.0 (MPL-2.0)**. You are free to use, modify, and distribute the project in accordance with the terms of the licence.
+```shell
+java -jar application/build/libs/auctor.jar --tui -- /usr/bin/id --user
+```
 
-Contributions are welcome, whether through bug fixes, feature enhancements, architectural improvements, or documentation.
+## Usage
 
-When contributing, please keep the following principles in mind:
+```text
+auctor [--gui | --tui] [--title TITLE] [--description TEXT] [--retries COUNT] -- COMMAND [ARGUMENT ...]
+```
 
-- **Maintain architectural consistency:** Preserve the project's overall structure and design conventions.
-- **Prioritise upstream compatibility:** Implement changes in a manner that allows them to be integrated into the upstream project without unnecessary modifications.
-- **Maintain code quality:** Follow established Kotlin and Gradle conventions and favour maintainable, modular implementations.
+For an installed Arch Linux package, use `auctor` in place of the JAR invocation above; the launcher uses the system's default `java` from `PATH`. `--gui` and `--tui` are mutually exclusive. Without either option, Auctor selects the GUI for `XDG_SESSION_TYPE=x11` or `wayland` and falls back to the TUI if the session type is unset or unsupported. Retry counts must be positive.
 
-For licensing details, refer to the [LICENSE](LICENSE) file.
+The command and its arguments are passed directly to `sudo`; Auctor does not interpret them as shell text. The child command's output and exit status are returned to the selected interface and caller.
+
+## Arch Linux package
+
+Build and install the package from this checkout with `makepkg -si`. `PKGBUILD` builds the application JAR with Gradle; it does not bundle a Java runtime or require a vendor-specific JDK package. The package uses Arch's generic `java-runtime>=25` capability, so any installed vendor that provides a compatible runtime (such as GraalVM or OpenJDK) satisfies it, and `/usr/bin/auctor` invokes the system's default `java`. The installed launcher is `/usr/bin/auctor`, and its Zsh completion is installed as `/usr/share/zsh/site-functions/_auctor`. `PKGBUILD` pins the source archive to a specific upstream commit and verifies its SHA-256 checksum. When preparing a new release, update `projectVersion` in `gradle.properties`, `pkgver`, the pinned source commit, and its checksum together. Micronaut plugin and framework versions are separate dependency versions.
+
+## Development
+
+The project is Kotlin/JVM with Gradle; Clikt provides CLI parsing and Compose Desktop provides the GUI. Run tests with `gradle :library:test :application:test`.
+
+Auctor is distributed under the Mozilla Public License 2.0. See [LICENSE](LICENSE) for details.

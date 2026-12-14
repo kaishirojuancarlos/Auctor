@@ -26,11 +26,11 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +46,7 @@ import androidx.compose.ui.window.application
 import androidx.constraintlayout.compose.ConstraintLayout
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
+import org.kaishiro.auctor.auth.CommandResult
 import org.kaishiro.auctor.auth.PasswordVerifier
 import org.kaishiro.auctor.auth.SudoManager
 import org.kaishiro.auctor.auth.currentUsername
@@ -53,7 +54,6 @@ import org.kaishiro.auctor.backend.gui.AuctorGuiTheme
 import org.kaishiro.auctor.backend.gui.AuctorGuiWindow
 import org.kaishiro.library.generated.resources.Res
 import org.kaishiro.library.generated.resources.auctor_icon
-import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.milliseconds
 
 internal enum class PassReturn
@@ -64,11 +64,13 @@ internal enum class PassReturn
 
 internal fun displayGuiPrompt(
 	title: String = Default.TITLE,
-	process: String,
+	process: List<String>,
 	description: String? = null,
-	retries: Int = Default.retires
-)
+	retries: Int = Default.RETRIES
+): Int
 {
+	require(retries > 0)
+	var exitCode = 1
 	application(
 		exitProcessOnExit = false
 	)
@@ -77,28 +79,56 @@ internal fun displayGuiPrompt(
 			var count = 0
 			val passwordVerifier = PasswordVerifier()
 			val sudoManager = SudoManager()
-			var textFieldSelectionFunction: () -> Unit = {}
+			val commandResult = remember { mutableStateOf<CommandResult?>(null) }
+			val showDialog = rememberSaveable { mutableStateOf(true) }
+			val showPassword = rememberSaveable { mutableStateOf(false) }
+			val enteredPassword = remember { mutableStateOf(TextFieldValue("")) }
+			val isError = rememberSaveable { mutableStateOf(false) }
 			fun verifyAndPass(
-				password: String
+				password: ByteArray
 			): PassReturn
 			{
-				textFieldSelectionFunction.invoke()
-				val verified = passwordVerifier.verifyCurrentUser(password.toByteArray())
+				val verificationPassword = password.copyOf()
+				val verified = try
+				{
+					passwordVerifier.verifyCurrentUser(verificationPassword)
+				}
+				finally
+				{
+					verificationPassword.fill(0)
+				}
 				if(!verified)
 				{
 					count++
 					return PassReturn.Invalid
 				}
-				sudoManager.execute(password, process)
-				// TODO : implement output or error checking
-				exitApplication()
-				// return PassReturn.Success
-				exitProcess(0)
+				val result = sudoManager.execute(password, process)
+				commandResult.value = result
+				exitCode = result.exitCode
+				if(result.exitCode == 0)
+					exitApplication()
+				return PassReturn.Success
 			}
-			val showDialog = rememberSaveable { mutableStateOf(true) }
+			fun submitPassword()
+			{
+				val password = enteredPassword.value.text.toByteArray()
+				enteredPassword.value = TextFieldValue("")
+				try
+				{
+					if(verifyAndPass(password) == PassReturn.Invalid)
+						isError.value = true
+					else
+						isError.value = commandResult.value?.exitCode != 0
+				}
+				finally
+				{
+					password.fill(0)
+				}
+			}
 			if(showDialog.value && count < retries)
 				AuctorGuiWindow(
-					onCloseRequest = {
+						onCloseRequest = {
+						enteredPassword.value = TextFieldValue("")
 						showDialog.value = false
 					},
 					title = title
@@ -171,7 +201,7 @@ internal fun displayGuiPrompt(
 										color = MaterialTheme.colorScheme.secondary
 									))
 									{
-										append(process)
+										append(process.joinToString(" "))
 									}
 								},
 								fontSize = 10.sp,
@@ -203,14 +233,6 @@ internal fun displayGuiPrompt(
 										top.linkTo(processText.bottom)
 									}
 							)
-							val showPassword = rememberSaveable { mutableStateOf(false) }
-							val enteredPassword = rememberSaveable { mutableStateOf(TextFieldValue("")) }
-							val isError = rememberSaveable { mutableStateOf(false) }
-							textFieldSelectionFunction = {
-								enteredPassword.value = enteredPassword.value.copy(
-									selection = TextRange(0, enteredPassword.value.text.length)
-								)
-							}
 							LaunchedEffect(isError.value)
 							{
 								if(isError.value)
@@ -248,7 +270,14 @@ internal fun displayGuiPrompt(
 									errorSupportingTextColor = MaterialTheme.colorScheme.error
 								),
 								supportingText = {
-									if(isError.value)
+									val result = commandResult.value
+									if(result != null)
+									{
+										Text("Command exited with status ${result.exitCode}.")
+										if(result.output.isNotBlank())
+											Text(result.output)
+									}
+									else if(isError.value)
 										Text("The entered password is invalid!")
 								},
 								label = {
@@ -265,13 +294,7 @@ internal fun displayGuiPrompt(
 								},
 								keyboardActions = KeyboardActions(
 									onDone = {
-										if(verifyAndPass(enteredPassword.value.text) == PassReturn.Invalid)
-											isError.value = true
-										else
-										{
-											isError.value = false
-											showDialog.value = false
-										}
+										submitPassword()
 									}
 								),
 								keyboardOptions = KeyboardOptions(
@@ -334,6 +357,7 @@ internal fun displayGuiPrompt(
 										color = MaterialTheme.colorScheme.error
 									),
 									onClick = {
+										enteredPassword.value = TextFieldValue("")
 										showDialog.value = false
 									}
 								)
@@ -346,17 +370,17 @@ internal fun displayGuiPrompt(
 										contentColor = MaterialTheme.colorScheme.onPrimary
 									),
 									onClick = {
-										if(verifyAndPass(enteredPassword.value.text) == PassReturn.Invalid)
-											isError.value = true
-										else
+										if(commandResult.value != null)
 										{
-											isError.value = false
+											enteredPassword.value = TextFieldValue("")
 											showDialog.value = false
 										}
+										else
+											submitPassword()
 									}
 								)
 								{
-									Text("Submit")
+									Text(if(commandResult.value != null) "Close" else "Submit")
 								}
 							}
 						}
@@ -364,4 +388,5 @@ internal fun displayGuiPrompt(
 				}
 		}
 	}
+	return exitCode
 }
